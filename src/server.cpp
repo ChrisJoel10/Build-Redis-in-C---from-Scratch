@@ -1,18 +1,32 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <algorithm>
+#include <fcntl.h>
 
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #pragma comment(lib, "ws2_32.lib")
+#define poll WSAPoll
 #else
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <unistd.h>
+#include <poll.h>
 #endif
 
 const int PORT = 6379;
+
+void set_nonblocking(int fd) {
+#ifdef _WIN32
+    u_long mode = 1;
+    ioctlsocket(fd, FIONBIO, &mode);
+#else
+    int flags = fcntl(fd, F_GETFL, 0);
+    fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+#endif
+}
 
 int main() {
     std::cout << "Redis-cpp server starting on port " << PORT << "..." << std::endl;
@@ -31,6 +45,13 @@ int main() {
         return 1;
     }
 
+    int opt = 1;
+#ifdef _WIN32
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, (const char*)&opt, sizeof(opt));
+#else
+    setsockopt(server_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+#endif
+
     sockaddr_in server_addr{};
     server_addr.sin_family = AF_INET;
     server_addr.sin_addr.s_addr = INADDR_ANY;
@@ -46,29 +67,59 @@ int main() {
         return 1;
     }
 
+    set_nonblocking(server_fd);
+
+    std::vector<struct pollfd> fds;
+    fds.push_back({(SOCKET)server_fd, POLLIN, 0});
+
     std::cout << "Waiting for connections..." << std::endl;
 
     while (true) {
-        sockaddr_in client_addr{};
-#ifdef _WIN32
-        int client_len = sizeof(client_addr);
-#else
-        socklen_t client_len = sizeof(client_addr);
-#endif
-        int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, &client_len);
-        if (client_fd < 0) {
-            std::cerr << "Accept failed" << std::endl;
-            continue;
+        int ret = poll(fds.data(), (ULONG)fds.size(), -1);
+        if (ret < 0) {
+            std::cerr << "Poll failed" << std::endl;
+            break;
         }
 
-        std::cout << "Client connected!" << std::endl;
-        
-        // Just close for now
+        for (size_t i = 0; i < fds.size(); ++i) {
+            if (fds[i].revents & POLLIN) {
+                if (fds[i].fd == server_fd) {
+                    // New connection
+                    sockaddr_in client_addr{};
 #ifdef _WIN32
-        closesocket(client_fd);
+                    int client_len = sizeof(client_addr);
 #else
-        close(client_fd);
+                    socklen_t client_len = sizeof(client_addr);
 #endif
+                    int client_fd = accept(server_fd, (struct sockaddr*)&client_addr, &client_len);
+                    if (client_fd >= 0) {
+                        set_nonblocking(client_fd);
+                        fds.push_back({(SOCKET)client_fd, POLLIN, 0});
+                        std::cout << "Client connected! FD: " << client_fd << std::endl;
+                    }
+                } else {
+                    // Data from client
+                    char buffer[1024];
+                    int n = recv(fds[i].fd, buffer, sizeof(buffer), 0);
+                    if (n <= 0) {
+                        if (n == 0) {
+                            std::cout << "Client disconnected. FD: " << fds[i].fd << std::endl;
+                        } else {
+                            std::cerr << "Recv error" << std::endl;
+                        }
+#ifdef _WIN32
+                        closesocket(fds[i].fd);
+#else
+                        close(fds[i].fd);
+#endif
+                        fds.erase(fds.begin() + i);
+                        --i;
+                    } else {
+                        std::cout << "Received " << n << " bytes from FD " << fds[i].fd << std::endl;
+                    }
+                }
+            }
+        }
     }
 
 #ifdef _WIN32
