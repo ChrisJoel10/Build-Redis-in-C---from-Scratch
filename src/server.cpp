@@ -97,10 +97,15 @@ int main() {
                         fds.push_back({(SOCKET)client_fd, POLLIN, 0});
                         std::cout << "Client connected! FD: " << client_fd << std::endl;
                     }
+#include "protocol.hpp"
+
+// ... (previous includes)
+
+// ... (inside main loop, else block for data from client)
                 } else {
                     // Data from client
-                    char buffer[1024];
-                    int n = recv(fds[i].fd, buffer, sizeof(buffer), 0);
+                    char buffer[4096];
+                    int n = recv(fds[i].fd, buffer, sizeof(buffer) - 1, 0);
                     if (n <= 0) {
                         if (n == 0) {
                             std::cout << "Client disconnected. FD: " << fds[i].fd << std::endl;
@@ -115,9 +120,26 @@ int main() {
                         fds.erase(fds.begin() + i);
                         --i;
                     } else {
+                        buffer[n] = '\0';
                         std::cout << "Received " << n << " bytes from FD " << fds[i].fd << std::endl;
+                        
+                        std::vector<std::string> command;
+                        if (RespParser::parse(buffer, command)) {
+                            std::cout << "Parsed command: ";
+                            for (const auto& part : command) {
+                                std::cout << part << " ";
+                            }
+                            std::cout << std::endl;
+                            
+                            // Temporary: Echo back OK
+                            std::string response = "+OK\r\n";
+                            send(fds[i].fd, response.c_str(), response.length(), 0);
+                        } else {
+                            std::cerr << "Failed to parse command" << std::endl;
+                        }
                     }
                 }
+
             }
         }
     }
