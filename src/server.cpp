@@ -98,47 +98,25 @@ int main() {
                         std::cout << "Client connected! FD: " << client_fd << std::endl;
                     }
 #include "protocol.hpp"
+#include "command.hpp"
 
 // ... (previous includes)
 
-// ... (inside main loop, else block for data from client)
-                } else {
-                    // Data from client
-                    char buffer[4096];
-                    int n = recv(fds[i].fd, buffer, sizeof(buffer) - 1, 0);
-                    if (n <= 0) {
-                        if (n == 0) {
-                            std::cout << "Client disconnected. FD: " << fds[i].fd << std::endl;
-                        } else {
-                            std::cerr << "Recv error" << std::endl;
-                        }
-#ifdef _WIN32
-                        closesocket(fds[i].fd);
-#else
-                        close(fds[i].fd);
-#endif
-                        fds.erase(fds.begin() + i);
-                        --i;
-                    } else {
-                        buffer[n] = '\0';
-                        std::cout << "Received " << n << " bytes from FD " << fds[i].fd << std::endl;
-                        
+// Global dispatcher for now
+CommandDispatcher dispatcher;
+
+// ... (inside main loop)
+
                         std::vector<std::string> command;
                         if (RespParser::parse(buffer, command)) {
-                            std::cout << "Parsed command: ";
-                            for (const auto& part : command) {
-                                std::cout << part << " ";
-                            }
-                            std::cout << std::endl;
+                            std::cout << "Parsed command: " << command[0] << std::endl;
                             
-                            // Temporary: Echo back OK
-                            std::string response = "+OK\r\n";
+                            std::string response = dispatcher.dispatch(command);
                             send(fds[i].fd, response.c_str(), response.length(), 0);
                         } else {
                             std::cerr << "Failed to parse command" << std::endl;
                         }
-                    }
-                }
+
 
             }
         }
