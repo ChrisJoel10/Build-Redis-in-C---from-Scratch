@@ -21,8 +21,7 @@ public:
 
         registerCommand("SET", [this](const std::vector<std::string>& args) {
             if (args.size() < 3) return "-ERR wrong number of arguments for 'set' command\r\n";
-            // INTENTIONAL BUG: Swapping key and value storage
-            store_[args[2]] = args[1];
+            store_[args[1]] = args[2];
             return "+OK\r\n";
         });
 
