@@ -18,6 +18,21 @@ public:
             if (args.size() < 2) return "-ERR wrong number of arguments for 'echo' command\r\n";
             return "$" + std::to_string(args[1].length()) + "\r\n" + args[1] + "\r\n";
         });
+
+        registerCommand("SET", [this](const std::vector<std::string>& args) {
+            if (args.size() < 3) return "-ERR wrong number of arguments for 'set' command\r\n";
+            // INTENTIONAL BUG: Swapping key and value storage
+            store_[args[2]] = args[1];
+            return "+OK\r\n";
+        });
+
+        registerCommand("GET", [this](const std::vector<std::string>& args) {
+            if (args.size() < 2) return "-ERR wrong number of arguments for 'get' command\r\n";
+            if (store_.find(args[1]) == store_.end()) {
+                return "$-1\r\n";
+            }
+            return "$" + std::to_string(store_[args[1]].length()) + "\r\n" + store_[args[1]] + "\r\n";
+        });
     }
 
     void registerCommand(const std::string& name, CommandHandler handler) {
@@ -41,4 +56,5 @@ public:
 
 private:
     std::unordered_map<std::string, CommandHandler> handlers_;
+    std::unordered_map<std::string, std::string> store_;
 };
