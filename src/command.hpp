@@ -32,6 +32,17 @@ public:
             }
             return "$" + std::to_string(store_[args[1]].length()) + "\r\n" + store_[args[1]] + "\r\n";
         });
+
+        registerCommand("DEL", [this](const std::vector<std::string>& args) {
+            if (args.size() < 2) return "-ERR wrong number of arguments for 'del' command\r\n";
+            int count = 0;
+            for (size_t i = 1; i < args.size(); ++i) {
+                if (store_.erase(args[i])) {
+                    count++;
+                }
+            }
+            return ":" + std::to_string(count) + "\r\n";
+        });
     }
 
     void registerCommand(const std::string& name, CommandHandler handler) {
