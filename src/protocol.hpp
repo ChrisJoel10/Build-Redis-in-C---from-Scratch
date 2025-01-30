@@ -6,7 +6,7 @@
 
 enum class RespType {
     STRING,
-    ERROR,
+    RESP_ERROR,
     INTEGER,
     BULK_STRING,
     ARRAY

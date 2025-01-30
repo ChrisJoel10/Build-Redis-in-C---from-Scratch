@@ -16,6 +16,10 @@
 #include <poll.h>
 #endif
 
+#include "protocol.hpp"
+#include "command.hpp"
+#include "thread_pool.hpp"
+
 const int PORT = 6379;
 
 void set_nonblocking(int fd) {
@@ -72,6 +76,9 @@ int main() {
     std::vector<struct pollfd> fds;
     fds.push_back({(SOCKET)server_fd, POLLIN, 0});
 
+    CommandDispatcher dispatcher;
+    ThreadPool pool(4); // Create a thread pool with 4 workers
+
     std::cout << "Waiting for connections..." << std::endl;
 
     while (true) {
@@ -97,27 +104,41 @@ int main() {
                         fds.push_back({(SOCKET)client_fd, POLLIN, 0});
                         std::cout << "Client connected! FD: " << client_fd << std::endl;
                     }
-#include "protocol.hpp"
-#include "command.hpp"
-
-// ... (previous includes)
-
-// Global dispatcher for now
-CommandDispatcher dispatcher;
-
-// ... (inside main loop)
-
+                } else {
+                    // Data from client
+                    char buffer[4096];
+                    int n = recv(fds[i].fd, buffer, sizeof(buffer) - 1, 0);
+                    if (n <= 0) {
+                        if (n == 0) {
+                            std::cout << "Client disconnected. FD: " << fds[i].fd << std::endl;
+                        } else {
+                            std::cerr << "Recv error" << std::endl;
+                        }
+#ifdef _WIN32
+                        closesocket(fds[i].fd);
+#else
+                        close(fds[i].fd);
+#endif
+                        fds.erase(fds.begin() + i);
+                        --i;
+                    } else {
+                        buffer[n] = '\0';
+                        std::cout << "Received " << n << " bytes from FD " << fds[i].fd << std::endl;
+                        
                         std::vector<std::string> command;
                         if (RespParser::parse(buffer, command)) {
                             std::cout << "Parsed command: " << command[0] << std::endl;
                             
-                            std::string response = dispatcher.dispatch(command);
-                            send(fds[i].fd, response.c_str(), response.length(), 0);
+                            // Offload execution to thread pool
+                            pool.enqueue([&dispatcher, client_fd = fds[i].fd, command]() {
+                                std::string response = dispatcher.dispatch(command);
+                                send(client_fd, response.c_str(), response.length(), 0);
+                            });
                         } else {
                             std::cerr << "Failed to parse command" << std::endl;
                         }
-
-
+                    }
+                }
             }
         }
     }
