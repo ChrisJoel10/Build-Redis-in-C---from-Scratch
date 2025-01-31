@@ -47,6 +47,24 @@ public:
             }
             return ":" + std::to_string(count) + "\r\n";
         });
+
+        registerCommand("INFO", [](const std::vector<std::string>& args) {
+            std::string info = "# Server\r\n"
+                               "redis_version:0.0.1\r\n"
+                               "redis_mode:standalone\r\n"
+                               "os:Windows\r\n"
+                               "arch_bits:64\r\n"
+                               "multiplexing_api:poll\r\n"
+                               "process_id:1\r\n"
+                               "tcp_port:6379\r\n"
+                               "\r\n"
+                               "# Clients\r\n"
+                               "connected_clients:1\r\n"
+                               "\r\n"
+                               "# Memory\r\n"
+                               "used_memory:1024\r\n";
+            return "$" + std::to_string(info.length()) + "\r\n" + info + "\r\n";
+        });
     }
 
     void registerCommand(const std::string& name, CommandHandler handler) {
