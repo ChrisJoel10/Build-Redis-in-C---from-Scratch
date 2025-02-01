@@ -5,12 +5,16 @@
 #include <unordered_map>
 #include <functional>
 #include <algorithm>
+#include <fstream>
+#include <iostream>
 
 using CommandHandler = std::function<std::string(const std::vector<std::string>&)>;
 
 class CommandDispatcher {
 public:
     CommandDispatcher() {
+        loadFromDisk();
+
         registerCommand("PING", [](const std::vector<std::string>& args) {
             return std::string("+PONG\r\n");
         });
@@ -65,6 +69,24 @@ public:
                                "used_memory:1024\r\n";
             return "$" + std::to_string(info.length()) + "\r\n" + info + "\r\n";
         });
+
+        registerCommand("SCAN", [this](const std::vector<std::string>& args) {
+            std::shared_lock<std::shared_mutex> lock(mutex_);
+            std::string keys_resp = "*" + std::to_string(store_.size()) + "\r\n";
+            for (const auto& pair : store_) {
+                keys_resp += "$" + std::to_string(pair.first.length()) + "\r\n" + pair.first + "\r\n";
+            }
+            return "*2\r\n$1\r\n0\r\n" + keys_resp;
+        });
+
+        registerCommand("SAVE", [this](const std::vector<std::string>& args) {
+            std::shared_lock<std::shared_mutex> lock(mutex_);
+            if (saveToDisk()) {
+                return std::string("+OK\r\n");
+            } else {
+                return std::string("-ERR failed to save\r\n");
+            }
+        });
     }
 
     void registerCommand(const std::string& name, CommandHandler handler) {
@@ -90,4 +112,44 @@ private:
     std::unordered_map<std::string, CommandHandler> handlers_;
     std::unordered_map<std::string, std::string> store_;
     mutable std::shared_mutex mutex_;
+    const std::string DB_FILE = "dump.rdb";
+
+    bool saveToDisk() {
+        std::ofstream outfile(DB_FILE, std::ios::binary);
+        if (!outfile.is_open()) return false;
+
+        for (const auto& pair : store_) {
+            size_t key_len = pair.first.length();
+            size_t val_len = pair.second.length();
+            outfile.write((char*)&key_len, sizeof(key_len));
+            outfile.write(pair.first.c_str(), key_len);
+            outfile.write((char*)&val_len, sizeof(val_len));
+            outfile.write(pair.second.c_str(), val_len);
+        }
+        outfile.close();
+        std::cout << "DB saved to disk: " << store_.size() << " keys." << std::endl;
+        return true;
+    }
+
+    void loadFromDisk() {
+        std::ifstream infile(DB_FILE, std::ios::binary);
+        if (!infile.is_open()) return;
+
+        store_.clear();
+        while (infile.peek() != EOF) {
+            size_t key_len;
+            if (!infile.read((char*)&key_len, sizeof(key_len))) break;
+            std::string key(key_len, '\0');
+            infile.read(&key[0], key_len);
+
+            size_t val_len;
+            if (!infile.read((char*)&val_len, sizeof(val_len))) break;
+            std::string val(val_len, '\0');
+            infile.read(&val[0], val_len);
+
+            store_[key] = val;
+        }
+        infile.close();
+        std::cout << "DB loaded from disk: " << store_.size() << " keys." << std::endl;
+    }
 };
