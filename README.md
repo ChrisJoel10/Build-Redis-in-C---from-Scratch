@@ -8,12 +8,15 @@ This is a clone of Redis implemented in C++ from scratch. It supports basic key-
 - **Protocol**: Full RESP (Redis Serialization Protocol) parser.
 - **Multi-threading & Concurrency**: Uses a **Thread Pool** to execute commands in parallel across multiple worker threads, ensuring the main event loop remains non-blocking.
 - **Thread Safety**: The Key-Value store is protected by `std::shared_mutex`, allowing concurrent reads and exclusive writes.
+- **Persistence**: Supports `SAVE` to disk and automatic `LOAD` on startup.
+- **TTL & Expiration**: Supports key expiration with `EXPIRE` and `TTL`.
+- **Data Types**: Supports **Strings** and **Lists**.
 - **Commands**:
-  - `PING`: Returns PONG.
-  - `ECHO <msg>`: Echoes the message.
-  - `SET <key> <value>`: Stores a key-value pair.
-  - `GET <key>`: Retrieves a value by key.
-  - `DEL <key> ...`: Deletes one or more keys.
+  - **Basic**: `PING`, `ECHO`, `INFO`, `SCAN`
+  - **Strings**: `SET`, `GET`, `DEL`
+  - **Lists**: `LPUSH`, `LPOP`, `LRANGE`
+  - **Expiration**: `EXPIRE`, `TTL`
+  - **Persistence**: `SAVE`
 
 ## Prerequisites
 
