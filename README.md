@@ -56,6 +56,22 @@ You can connect to the server using either the official Redis client or the incl
 redis-cli -p 6379
 ```
 
+### GUI Client Support
+
+The server supports standard Redis GUI clients like **Another Redis Desktop Manager**.
+
+**Console Interaction:**
+![GUI Console](docs/gui_console.png)
+
+**Server Info:**
+![GUI Info](docs/gui_info.png)
+
+### Custom CLI Client
+![CLI Client](docs/image.png)
+
+### Server Logs
+![Server Logs](docs/server_logs.png)
+
 ## Benchmarking
 
 A benchmark tool is included, which can be run as follows:
@@ -63,3 +79,5 @@ A benchmark tool is included, which can be run as follows:
 ```bash
 ./benchmark
 ```
+
+![Benchmark Results](docs/benchmark.png)
